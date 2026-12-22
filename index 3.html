@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080808">
+<title>BAADAMN. — Musique indépendante</title>
+<style>
+:root{--bg:#080808;--fg:#f2f2f2;--mut:#8d8d8d;--line:#262626}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 Helvetica,Arial,sans-serif;padding:0 20px 150px}
+main,header,footer{max-width:900px;margin:auto}
+header,.top,li,.bar{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{padding:18px 0;border-bottom:1px solid var(--line)}
+a{color:inherit;text-decoration:none;margin-left:14px;font-size:13px}
+header a:first-child{margin:0;font-weight:900;font-size:18px}
+h1{font-size:clamp(3.2rem,15vw,9rem);letter-spacing:-.06em;line-height:1;margin:70px 0 10px}
+section{padding-top:60px}
+ul{list-style:none;padding:0}
+li{border-bottom:1px solid var(--line);padding:12px 0}
+li img,.ph{width:48px;height:48px;object-fit:cover;background:var(--line);flex:none}
+li .t{flex:1;text-align:left;border:0;padding:0;min-width:0}
+small{display:block;color:var(--mut)}
+button,input{font:inherit;color:var(--fg);background:none;border:1px solid var(--line);padding:9px 14px}
+button{cursor:pointer}
+input{width:100%;margin:4px 0 12px}
+dialog{background:var(--bg);color:var(--fg);border:1px solid var(--line);width:min(440px,92vw)}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:10px 20px calc(10px + env(safe-area-inset-bottom));flex-wrap:wrap}
+audio{width:100%}
+footer{color:var(--mut);font-size:12px;padding-top:60px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><a href="#">BAADAMN.</a><nav><a href="#musique">MUSIQUE</a><a href="#apropos">À PROPOS</a></nav></header>
+<main>
+<h1>BAADAMN.</h1>
+<p>25 DECEMBRE 2026.</p>
+<section id="musique">
+<small>BAADAMN. — 001</small>
+<div class="top"><h2>Les morceaux.</h2><button id="add">＋ AJOUTER UN SON</button></div>
+<p id="msg" role="status"></p>
+<ul id="list"></ul>
+</section>
+<section id="apropos">
+<h2>À PROPOS DE BAADAMN.</h2>
+<p>BAADAMN. est un projet de musique instrumentale.<br>20 titres.<br>Disponible le 25 Décembre 2026 à 00H.<br>(Heure Française).</p>
+</section>
+</main>
+<footer>© 2026 BAADAMN.TOUS DROITS RÉSERVÉS.</footer>
+<div class="bar"><div><b id="now">RIEN EN LECTURE</b><small>BAADAMN.</small></div><audio id="player" controls preload="none"></audio></div>
+
+<dialog id="login"><form>
+<h3>Espace BAADAMN.</h3>
+<label>E-mail<input type="email" name="email" required></label>
+<label>Mot de passe<input type="password" name="password" required></label>
+<button type="button" data-close>ANNULER</button> <button>SE CONNECTER</button>
+<p role="status"></p>
+</form></dialog>
+
+<dialog id="upload"><form>
+<h3>Ajouter un morceau.</h3>
+<label>Titre du morceau<input name="title" required></label>
+<label>Artiste / projet<input name="artist" value="BAADAMN." required></label>
+<label>Fichier audio (MP3, WAV, OGG)<input type="file" name="audio" accept="audio/*" required></label>
+<label>Pochette (facultatif)<input type="file" name="cover" accept="image/*"></label>
+<button type="button" data-close>ANNULER</button> <button>AJOUTER</button>
+<p role="status"></p>
+</form></dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// À REMPLIR avec les deux valeurs de ton projet Supabase
+const URL_SUPABASE = "https://rauyhswpvzzrdcmocasc.supabase.co";
+const CLE_PUBLIQUE = "sb_publishable_nAZuMHMcgWr6DoxuOqojrw_tRB57enQ";
+
+const $ = s => document.querySelector(s);
+const say = t => $("#msg").textContent = t;
+document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => b.closest("dialog").close());
+
+if (!URL_SUPABASE.startsWith("http")) {
+  say("Site pas encore relié à Supabase.");
+  $("#add").disabled = true;
+} else start();
+
+function start() {
+  const db = supabase.createClient(URL_SUPABASE, CLE_PUBLIQUE);
+  const files = db.storage.from("sons");
+  const link = p => files.getPublicUrl(p).data.publicUrl;
+  let admin = false;
+
+  async function load() {
+    const { data, error } = await db.from("tracks").select("*").order("created_at");
+    if (error) return say("Impossible de charger les morceaux. Recharge la page.");
+    say(data.length ? "" : "AUCUNE SORTIE POUR LE MOMENT.");
+    $("#list").replaceChildren(...data.map(row));
+  }
+
+  function row(t) {
+    const li = document.createElement("li");
+    const img = document.createElement(t.cover_path ? "img" : "span");
+    if (t.cover_path) { img.src = link(t.cover_path); img.alt = ""; } else img.className = "ph";
+    const b = document.createElement("button");
+    b.className = "t";
+    const s = document.createElement("small");
+    s.textContent = t.artist;
+    b.append("▶ " + t.title, s);
+    b.onclick = () => { $("#now").textContent = t.title; $("#player").src = link(t.audio_path); $("#player").play(); };
+    li.append(img, b);
+    if (admin) {
+      const d = document.createElement("button");
+      d.textContent = "✕";
+      d.ariaLabel = "Supprimer " + t.title;
+      d.onclick = async () => {
+        if (d.textContent === "✕") return d.textContent = "Supprimer ?";
+        const { error } = await db.from("tracks").delete().eq("id", t.id);
+        if (error) return say("Suppression impossible.");
+        await files.remove([t.audio_path, t.cover_path].filter(Boolean));
+        load();
+      };
+      li.append(d);
+    }
+    return li;
+  }
+
+  async function send(file) {
+    const path = crypto.randomUUID() + "." + file.name.split(".").pop().toLowerCase();
+    const { error } = await files.upload(path, file);
+    if (error) throw error;
+    return path;
+  }
+
+  $("#add").onclick = () => $(admin ? "#upload" : "#login").showModal();
+
+  $("#login form").onsubmit = async e => {
+    e.preventDefault();
+    const f = e.target;
+    const { error } = await db.auth.signInWithPassword({ email: f.email.value, password: f.password.value });
+    if (error) return f.querySelector("p").textContent = "E-mail ou mot de passe incorrect.";
+    admin = true; $("#login").close(); $("#upload").showModal(); load();
+  };
+
+  $("#upload form").onsubmit = async e => {
+    e.preventDefault();
+    const f = e.target, p = f.querySelector("p"), btn = f.querySelector("button:not([type])");
+    btn.disabled = true; p.textContent = "Envoi en cours…";
+    try {
+      const audio_path = await send(f.audio.files[0]);
+      const cover_path = f.cover.files[0] ? await send(f.cover.files[0]) : null;
+      const { error } = await db.from("tracks").insert({ title: f.title.value, artist: f.artist.value, audio_path, cover_path });
+      if (error) throw error;
+      f.reset(); p.textContent = ""; $("#upload").close(); load();
+    } catch (err) {
+      p.textContent = "Échec de l’envoi : " + err.message;
+    }
+    btn.disabled = false;
+  };
+
+  db.auth.getSession().then(({ data }) => { admin = !!data.session; load(); });
+}
+</script>
+</body>
+</html>
